@@ -17,7 +17,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/jpsim/Yams.git", from: "5.4.0"),
-        .package(url: "https://github.com/nodes-app/swift-markdown-engine", from: "0.15.0")
+        .package(path: "Vendor/swift-markdown-engine")
     ],
     targets: [
         .target(

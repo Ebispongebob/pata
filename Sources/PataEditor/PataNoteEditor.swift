@@ -206,6 +206,7 @@ public struct PataNoteEditor: View {
         config.services.bus.findScrollToRange = .pataEditorScrollToRange
         config.services.bus.findClearHighlights = .pataEditorClearHighlights
         config.textInsets = TextInsets(horizontal: 24, vertical: 8)
+        config.rendersTablesDuringLiveResize = false
 
         let lightBg = PataCodeBlockStyler.codeBlockLightBackground
         let darkBg = PataCodeBlockStyler.codeBlockDarkBackground
@@ -265,10 +266,8 @@ public struct PataNoteEditor: View {
             // Transcript notes are read-only long-form documents.
             // 1. readingWidth keeps the text column fixed and centered, bypassing TextKit 2 re-wrap during window resize & sidebar collapse animations.
             // 2. Disabling overscroll eliminates typing padding calculations for read-only texts.
-            // 3. Disable table live-resizing to prevent CPU spikes during continuous window frame changes.
             config.readingWidth = 780
             config.overscroll = OverscrollPolicy(percent: 0, maxPoints: 0, minPoints: 0)
-            config.rendersTablesDuringLiveResize = false
         }
 
         return config

@@ -1,15 +1,6 @@
 {
-  "originHash" : "d01798410cb557d569ecbb4e2e7b85967e8502628d1fd4d0c3b186c70ef5efbc",
+  "originHash" : "1d620dbe9e1c74dc25234715c88d3820223df6899e62182c0bb8117e98c5e968",
   "pins" : [
-    {
-      "identity" : "swift-markdown-engine",
-      "kind" : "remoteSourceControl",
-      "location" : "https://github.com/nodes-app/swift-markdown-engine",
-      "state" : {
-        "revision" : "f762ab7ec17472e6d3f3b652b97c747e507c66ec",
-        "version" : "0.15.0"
-      }
-    },
     {
       "identity" : "swiftmath",
       "kind" : "remoteSourceControl",

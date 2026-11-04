@@ -209,12 +209,11 @@ public final class AppState: ObservableObject {
             dict["vault_path"] = v.rootPath
         }
 
+        guard let data = try? JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted]) else { return }
         let targetURL = configURL
         savePreferencesWorkItem?.cancel()
-        let item = DispatchWorkItem { [dict, targetURL] in
-            if let data = try? JSONSerialization.data(withJSONObject: dict, options: [.prettyPrinted]) {
-                try? data.write(to: targetURL)
-            }
+        let item = DispatchWorkItem { @Sendable [data, targetURL] in
+            try? data.write(to: targetURL)
         }
         savePreferencesWorkItem = item
         preferencesSaveQueue.asyncAfter(deadline: .now() + 0.2, execute: item)
