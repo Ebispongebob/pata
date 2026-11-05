@@ -301,15 +301,11 @@ public final class MCPServer: @unchecked Sendable {
         }
 
         let responseJSON = handleMCPRequestData(bodyData, expectedVault: vault)
-        if responseJSON.isEmpty {
-            sendHTTPResponse(connection: connection, status: 202)
-        } else {
-            sendHTTPResponse(connection: connection, status: 200, json: responseJSON)
-        }
+        sendHTTPResponse(connection: connection, status: 200, json: responseJSON)
     }
 
     private func sendHTTPResponse(connection: NWConnection, status: Int, body: String = "", json: Data? = nil) {
-        let statusText = status == 200 ? "OK" : (status == 202 ? "Accepted" : (status == 204 ? "No Content" : (status == 403 ? "Forbidden" : (status == 404 ? "Not Found" : "Error"))))
+        let statusText = status == 200 ? "OK" : (status == 204 ? "No Content" : (status == 403 ? "Forbidden" : (status == 404 ? "Not Found" : "Error")))
         var respData = Data()
 
         if let jData = json {
@@ -362,8 +358,7 @@ public final class MCPServer: @unchecked Sendable {
             return makeJSONRPCResult(id: id, result: result)
 
         case "notifications/initialized":
-            // Streamable HTTP acknowledges notifications without a JSON-RPC response.
-            return Data()
+            return makeJSONRPCResult(id: id, result: ["ok": true])
 
         case "tools/list":
             let tools: [[String: Any]] = [

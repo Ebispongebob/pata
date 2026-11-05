@@ -10,9 +10,6 @@ public struct SettingsView: View {
     @State private var apiKeyInput: String = ""
     @State private var isEditingKey: Bool = false
     @State private var keyMessage: String = ""
-    @State private var autoloopMessage: String = ""
-    @State private var autoloopBusy = false
-    @State private var autoloopConnected = false
     @State private var copiedPath: Bool = false
     @State private var showColorPopover: Bool = false
     @State private var copiedMCPPrompt: Bool = false
@@ -67,7 +64,6 @@ public struct SettingsView: View {
                     appearanceSection
                     storageSection
                     mcpSection
-                    autoloopSection
                     transcriptionSection
                 }
                 .padding(24)
@@ -80,43 +76,6 @@ public struct SettingsView: View {
         .onAppear {
             state.refreshMCPStatus()
         }
-    }
-
-    private var autoloopSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Autoloop 任务下发").font(.system(size: 14, weight: .semibold))
-                Spacer()
-                if autoloopConnected {
-                    Label("已连接", systemImage: "checkmark.circle.fill").foregroundStyle(.green).font(.caption)
-                }
-            }
-            Text("从任务菜单交给本机中台，接单 Agent 排队执行。").font(.system(size: 12)).foregroundStyle(.secondary)
-            HStack {
-                Text("本机中台 · 127.0.0.1:3350").font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
-                Spacer()
-                Button(autoloopBusy ? "正在连接…" : "启用并检查连接") {
-                    autoloopBusy = true
-                    autoloopConnected = false
-                    _Concurrency.Task { @MainActor in
-                        defer { autoloopBusy = false }
-                        do {
-                            let secret = try AutoloopClient.credential(create: true)
-                            try await AutoloopClient().check(secret: secret)
-                            autoloopConnected = true
-                            autoloopMessage = "可从任务详情的菜单下发任务。"
-                        } catch { autoloopMessage = error.localizedDescription }
-                    }
-                }
-                .disabled(autoloopBusy)
-                .controlSize(.small)
-            }
-            if !autoloopMessage.isEmpty {
-                Text(autoloopMessage).font(.system(size: 11)).foregroundStyle(autoloopConnected ? Color.secondary : Color.red)
-            }
-        }
-        .padding(20)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Color(nsColor: .controlBackgroundColor)))
     }
 
     // MARK: - Section 1: 外观

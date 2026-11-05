@@ -93,7 +93,3 @@ Found a bug or have an idea? [Open an issue](https://github.com/yukange/pata/iss
 ### License
 
 [MIT](LICENSE) · Copyright © 2026 Pata contributors.
-
-### Dispatch to local Autoloop
-
-Enable MCP and Autoloop dispatch in Settings, then register the Pata source and execution rule in the local hub. Choose “交给 Autoloop” in a task menu to save and dispatch it. The hub records and queues work; repeated delivery of the same saved snapshot is deduplicated. The signing credential stays in macOS Keychain. Pata does not add an agent scheduler.

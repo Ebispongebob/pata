@@ -6,9 +6,6 @@ public struct TaskInspector: View {
     @ObservedObject var state: AppState
     let taskId: String
 
-    @State private var dispatching = false
-    @State private var dispatchMessage: String?
-    @State private var dispatchFailed = false
     @State private var newActivityBody: String = ""
     @State private var showDeleteConfirm: Bool = false
     @State private var showDeleteActivityConfirm: Bool = false
@@ -104,13 +101,6 @@ public struct TaskInspector: View {
                                 .help(err)
                         }
 
-                        if let message = dispatchMessage {
-                            Label(message, systemImage: dispatchFailed ? "exclamationmark.circle" : "checkmark.circle")
-                                .font(.system(size: 11))
-                                .foregroundStyle(dispatchFailed ? Color.red : Color.secondary)
-                                .textSelection(.enabled)
-                        }
-
                         // Tags & Due Row
                         tagsRow(t)
                             .zIndex(50)
@@ -152,7 +142,6 @@ public struct TaskInspector: View {
                 descDraft = task?.description ?? ""
                 titleSaveError = nil
                 descSaveError = nil
-                dispatchMessage = nil
                 cancelAddTag()
             }
             .onChange(of: task?.title) {
@@ -216,11 +205,6 @@ public struct TaskInspector: View {
             Spacer()
 
             Menu {
-                Button(dispatching ? "正在下发…" : "交给 Autoloop") {
-                    dispatchToAutoloop()
-                }
-                .disabled(dispatching || !state.mcpStatus.running || state.mcpStatus.vaultChanged)
-
                 if state.mcpStatus.running && !state.mcpStatus.vaultChanged {
                     Button("复制给 Agent") {
                         copyForAgent(t)
@@ -886,47 +870,6 @@ public struct TaskInspector: View {
         plan.taskIds.removeAll { $0 == taskId }
         try? v.updateDayPlan(plan)
         state.objectWillChange.send()
-    }
-
-    private func dispatchToAutoloop() {
-        guard !dispatching, let vault = state.vault, currentEditingTaskId == taskId else { return }
-        state.refreshMCPStatus()
-        guard state.mcpStatus.running, !state.mcpStatus.vaultChanged else {
-            dispatchFailed = true
-            dispatchMessage = "请先在设置中启用当前资料库的 MCP 服务。"
-            return
-        }
-        flushTitleAutoSave()
-        flushDescriptionAutoSave()
-        guard titleSaveError == nil, descSaveError == nil, let saved = vault.index.getTask(taskId),
-              saved.title == titleDraft.trimmingCharacters(in: .whitespacesAndNewlines), saved.description == descDraft else {
-            dispatchFailed = true
-            dispatchMessage = "任务尚未保存成功，未下发。请先处理保存错误。"
-            return
-        }
-        let requestedId = taskId
-        dispatching = true
-        dispatchFailed = false
-        dispatchMessage = "正在交给 Autoloop…"
-        _Concurrency.Task { @MainActor in
-            defer { dispatching = false }
-            do {
-                let secret = try AutoloopClient.credential()
-                let receipt = try await AutoloopClient().dispatch(task: saved, vaultPath: vault.rootPath, secret: secret)
-                guard state.vault === vault, currentEditingTaskId == requestedId else { return }
-                if receipt.duplicate {
-                    dispatchMessage = "该版本已下发，不会重复派活。事件 #\(receipt.event)"
-                } else if receipt.routed.isEmpty {
-                    dispatchMessage = "中台已记录，但尚未匹配执行规则。事件 #\(receipt.event)"
-                } else {
-                    dispatchMessage = "已交给中台，等待 Agent 接单。事件 #\(receipt.event)"
-                }
-            } catch {
-                guard state.vault === vault, currentEditingTaskId == requestedId else { return }
-                dispatchFailed = true
-                dispatchMessage = error.localizedDescription
-            }
-        }
     }
 
     private func copyForAgent(_ t: Task) {
