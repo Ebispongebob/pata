@@ -20,6 +20,7 @@ let package = Package(
         .package(path: "Vendor/swift-markdown-engine")
     ],
     targets: [
+        .target(name: "PataKeychain", path: "Sources/PataKeychain"),
         .target(
             name: "PataCore",
             dependencies: [
@@ -53,6 +54,7 @@ let package = Package(
         .target(
             name: "PataUI",
             dependencies: [
+                "PataKeychain",
                 "PataCore",
                 "PataAudio",
                 "PataMCP",
