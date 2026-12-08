@@ -10,6 +10,7 @@ import com.pata.android.core.model.AsrTaskStatus
 import com.pata.android.core.model.LinkCandidate
 import com.pata.android.core.model.Note
 import com.pata.android.core.model.VaultException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -342,6 +343,113 @@ class NotesViewModelTest {
             assertEquals(listOf(created.id), spyAsr.startedNoteIds)
 
             collectJob.cancel()
+        } finally {
+            vmScope.cancel()
+        }
+    }
+
+    @Test
+    fun saveNowAutoSaveAndDraftPromoteReturnSaveStateToSaved() = runTest {
+        val vault = FakeVaultEngine(seedSampleData = false)
+        val vmScope = newVmScope()
+        try {
+            val vm = NotesViewModel(
+                vaultEngine = vault,
+                asrEngine = FakeAsrEngine(),
+                audioPlayer = FakeAudioPlayer(),
+                settingsStore = FakeSettingsStore(),
+                scope = vmScope,
+                autoSaveDebounceMs = 50L
+            )
+            advanceUntilIdle()
+
+            // 1. 新建草稿 -> 编辑 -> 转正后 saveState 必须回到 Saved（绝不滞留 Saving）
+            vm.createDraft()
+            advanceUntilIdle()
+            assertEquals(SaveState.Idle, vm.uiState.value.saveState)
+
+            vm.onBodyChange("草稿内容")
+            assertTrue(vm.uiState.value.isDirty)
+            assertEquals(SaveState.Idle, vm.uiState.value.saveState)
+
+            vm.promoteCurrentDraft(title = "正式笔记", tags = listOf("标签1"), notebook = null)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.isDirty)
+            assertEquals(SaveState.Saved, vm.uiState.value.saveState)
+
+            // 2. 编辑正式笔记 -> 手动 saveNow -> saveState 回到 Saved
+            vm.onBodyChange("更新正文 1")
+            assertTrue(vm.uiState.value.isDirty)
+            assertEquals(SaveState.Idle, vm.uiState.value.saveState)
+
+            vm.saveNow()
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.isDirty)
+            assertEquals(SaveState.Saved, vm.uiState.value.saveState)
+
+            // 3. 再次编辑 -> 防抖自动保存 -> saveState 回到 Saved
+            vm.onBodyChange("更新正文 2")
+            assertEquals(SaveState.Idle, vm.uiState.value.saveState)
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.isDirty)
+            assertEquals(SaveState.Saved, vm.uiState.value.saveState)
+        } finally {
+            vmScope.cancel()
+        }
+    }
+
+    @Test
+    fun editWhileSaveInFlightPreservesNewEditAndDoesNotStickAtSaving() = runTest {
+        val delegate = FakeVaultEngine(seedSampleData = false)
+        val note = delegate.createNote(title = "并发编辑测试", body = "初始").getOrThrow()
+        val gate = CompletableDeferred<Unit>()
+        val gatedVault = object : VaultEngine by delegate {
+            var blockNextUpdate = false
+            override suspend fun updateNote(
+                noteId: String,
+                title: String,
+                body: String,
+                tags: List<String>,
+                notebook: String?
+            ): Result<Note> {
+                if (blockNextUpdate) {
+                    blockNextUpdate = false
+                    gate.await()
+                }
+                return delegate.updateNote(noteId, title, body, tags, notebook)
+            }
+        }
+
+        val vmScope = newVmScope()
+        try {
+            val vm = NotesViewModel(
+                vaultEngine = gatedVault,
+                asrEngine = FakeAsrEngine(),
+                audioPlayer = FakeAudioPlayer(),
+                settingsStore = FakeSettingsStore(),
+                scope = vmScope,
+                autoSaveDebounceMs = 50L
+            )
+            advanceUntilIdle()
+
+            vm.selectNote(note.id)
+            advanceUntilIdle()
+
+            vm.onBodyChange("第一次编辑")
+            gatedVault.blockNextUpdate = true
+            vm.saveNow()
+
+            assertEquals(SaveState.Saving, vm.uiState.value.saveState)
+
+            // 保存进行中继续输入：应保留最新输入并在首次保存返回后回到 Idle，最终自动保存为 Saved
+            vm.onBodyChange("第二次最新编辑")
+            gate.complete(Unit)
+            advanceUntilIdle()
+
+            assertEquals("第二次最新编辑", vm.uiState.value.editorBody)
+            assertFalse(vm.uiState.value.isDirty)
+            assertEquals(SaveState.Saved, vm.uiState.value.saveState)
+            assertEquals("第二次最新编辑", delegate.getNote(note.id)?.body)
         } finally {
             vmScope.cancel()
         }

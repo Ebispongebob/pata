@@ -2,6 +2,7 @@ package com.pata.android.app
 
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -83,13 +84,24 @@ fun PataApp(container: PataContainer) {
             }
         }
 
+        val mainTabRoutes = remember { MainTab.entries.map { it.route }.toSet() }
+
         val navigateToMainTab: (MainTab) -> Unit = { tab ->
-            navController.navigate(tab.route) {
-                popUpTo(navController.graph.findStartDestination().id) {
-                    saveState = true
+            // 先弹出搜索/标签/设置等辅助路由，避免被 popUpTo(saveState = true) 保存进主 Tab 栈并在 restoreState 时停留于子页面
+            while (navController.currentDestination?.route !in mainTabRoutes) {
+                if (!navController.popBackStack()) break
+            }
+            if (navController.currentDestination?.route != tab.route) {
+                navController.navigate(tab.route) {
+                    popUpTo(navController.graph.findStartDestination().id) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
                 }
-                launchSingleTop = true
-                restoreState = true
+                if (navController.currentDestination?.route != tab.route) {
+                    navController.popBackStack(tab.route, inclusive = false)
+                }
             }
         }
 
@@ -195,7 +207,9 @@ fun PataApp(container: PataContainer) {
             NavHost(
                 navController = navController,
                 startDestination = MainTab.TODAY.route,
-                modifier = Modifier.padding(innerPadding)
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding)
             ) {
                 composable(MainTab.TODAY.route) {
                     TodayScreen(

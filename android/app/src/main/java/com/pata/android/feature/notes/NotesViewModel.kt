@@ -11,6 +11,7 @@ import com.pata.android.core.model.LinkCandidate
 import com.pata.android.core.model.LinkSource
 import com.pata.android.core.model.Note
 import com.pata.android.core.model.VaultException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -23,6 +24,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.InputStream
 
 sealed interface NotebookFilter {
@@ -113,6 +116,8 @@ class NotesViewModel(
     private var highlightClearJob: Job? = null
     private var lastLoadedAudioPath: String? = null
     private var eventToken: Long = 0L
+    private var editVersion: Long = 0L
+    private val saveMutex = Mutex()
 
     // 编辑期间冻结列表顺序，避免每次自动保存导致列表跳位
     private var frozenDraftOrder: List<String>? = null
@@ -461,6 +466,7 @@ class NotesViewModel(
         val active = _uiState.value.activeNote ?: return
         if (active.draft) return // 草稿态无标题字段
         freezeCurrentOrder()
+        editVersion++
         _uiState.update {
             it.copy(
                 editorTitle = newTitle,
@@ -477,6 +483,7 @@ class NotesViewModel(
         if (active.isReadOnlyTranscript) return
 
         freezeCurrentOrder()
+        editVersion++
         val trigger = NotesTextUtils.extractWikiLinkTrigger(newBody, cursorOffset)
         _uiState.update {
             it.copy(
@@ -505,6 +512,7 @@ class NotesViewModel(
         if (existing.any { it.equals(cleaned, ignoreCase = true) }) return
 
         freezeCurrentOrder()
+        editVersion++
         _uiState.update {
             it.copy(
                 editorTags = existing + cleaned,
@@ -519,6 +527,7 @@ class NotesViewModel(
         val active = _uiState.value.activeNote ?: return
         if (active.draft) return
         freezeCurrentOrder()
+        editVersion++
         _uiState.update {
             it.copy(
                 editorTags = it.editorTags.filterNot { existing -> existing.equals(tag, ignoreCase = true) },
@@ -574,52 +583,73 @@ class NotesViewModel(
 
     suspend fun flushSaveIfDirty(forceEvenIfClean: Boolean = false): Boolean {
         autoSaveJob?.cancel()
-        val state = _uiState.value
-        val active = state.activeNote ?: return true
-        if (!state.isDirty && !forceEvenIfClean) return true
-        if (state.conflictState != null) return false
+        return saveMutex.withLock {
+            val state = _uiState.value
+            val active = state.activeNote ?: return@withLock true
+            if (!state.isDirty && !forceEvenIfClean) return@withLock true
+            if (state.conflictState != null) return@withLock false
 
-        if (!active.draft && state.editorTitle.trim().isEmpty()) {
-            _uiState.update { it.copy(saveState = SaveState.Error("正式笔记标题不能为空")) }
-            return false
-        }
-
-        _uiState.update { it.copy(saveState = SaveState.Saving) }
-
-        val bodyToSave = if (active.isReadOnlyTranscript) active.body else state.editorBody
-        val titleToSave = if (active.draft) "" else state.editorTitle
-        val tagsToSave = if (active.draft) emptyList() else state.editorTags
-        val notebookToSave = if (active.draft) null else state.editorNotebook
-
-        val result = vaultEngine.updateNote(
-            noteId = active.id,
-            title = titleToSave,
-            body = bodyToSave,
-            tags = tagsToSave,
-            notebook = notebookToSave
-        )
-
-        return result.fold(
-            onSuccess = { saved ->
-                _uiState.update { s ->
-                    s.copy(
-                        activeNote = saved,
-                        editorTitle = saved.title,
-                        editorBody = saved.body,
-                        editorTags = saved.tags,
-                        editorNotebook = saved.notebook,
-                        isDirty = false,
-                        saveState = SaveState.Saved,
-                        conflictState = null
-                    )
-                }
-                true
-            },
-            onFailure = { err ->
-                handleSaveException(err, active)
-                false
+            if (!active.draft && state.editorTitle.trim().isEmpty()) {
+                _uiState.update { it.copy(saveState = SaveState.Error("正式笔记标题不能为空")) }
+                return@withLock false
             }
-        )
+
+            val versionAtSaveStart = editVersion
+            _uiState.update { it.copy(saveState = SaveState.Saving) }
+
+            val bodyToSave = if (active.isReadOnlyTranscript) active.body else state.editorBody
+            val titleToSave = if (active.draft) "" else state.editorTitle
+            val tagsToSave = if (active.draft) emptyList() else state.editorTags
+            val notebookToSave = if (active.draft) null else state.editorNotebook
+
+            try {
+                val result = vaultEngine.updateNote(
+                    noteId = active.id,
+                    title = titleToSave,
+                    body = bodyToSave,
+                    tags = tagsToSave,
+                    notebook = notebookToSave
+                )
+
+                result.fold(
+                    onSuccess = { saved ->
+                        _uiState.update { s ->
+                            if (s.activeNote?.id != saved.id) {
+                                if (s.saveState == SaveState.Saving) s.copy(saveState = SaveState.Idle) else s
+                            } else if (editVersion != versionAtSaveStart) {
+                                // 保存期间用户又有新编辑：保留最新草稿与脏标记，回到 Idle 等待下一次自动保存
+                                s.copy(
+                                    activeNote = saved,
+                                    saveState = SaveState.Idle,
+                                    conflictState = null
+                                )
+                            } else {
+                                s.copy(
+                                    activeNote = saved,
+                                    editorTitle = saved.title,
+                                    editorBody = saved.body,
+                                    editorTags = saved.tags,
+                                    editorNotebook = saved.notebook,
+                                    isDirty = false,
+                                    saveState = SaveState.Saved,
+                                    conflictState = null
+                                )
+                            }
+                        }
+                        true
+                    },
+                    onFailure = { err ->
+                        handleSaveException(err, active)
+                        false
+                    }
+                )
+            } catch (ce: CancellationException) {
+                _uiState.update { s ->
+                    if (s.saveState == SaveState.Saving) s.copy(saveState = SaveState.Idle) else s
+                }
+                throw ce
+            }
+        }
     }
 
     private fun handleSaveException(err: Throwable, active: Note) {
@@ -690,35 +720,44 @@ class NotesViewModel(
     fun resolveConflictForceOverwrite() {
         val conflict = _uiState.value.conflictState ?: return
         scope.launch {
-            _uiState.update { it.copy(saveState = SaveState.Saving) }
-            // 先刷新磁盘基线，再用保留的编辑内容覆写保存
-            vaultEngine.rescan()
-            val latest = vaultEngine.getNote(conflict.noteId)
-            val bodyToSave = if (latest?.isReadOnlyTranscript == true) latest.body else conflict.pendingBody
-            val isDraft = latest?.draft ?: (_uiState.value.activeNote?.draft == true)
-            vaultEngine.updateNote(
-                noteId = conflict.noteId,
-                title = if (isDraft) "" else conflict.pendingTitle,
-                body = bodyToSave,
-                tags = if (isDraft) emptyList() else conflict.pendingTags,
-                notebook = if (isDraft) null else conflict.pendingNotebook
-            ).onSuccess { saved ->
-                _uiState.update {
-                    it.copy(
-                        activeNote = saved,
-                        editorTitle = saved.title,
-                        editorBody = saved.body,
-                        editorTags = saved.tags,
-                        editorNotebook = saved.notebook,
-                        isDirty = false,
-                        saveState = SaveState.Saved,
-                        conflictState = null
-                    )
+            saveMutex.withLock {
+                _uiState.update { it.copy(saveState = SaveState.Saving) }
+                try {
+                    // 先刷新磁盘基线，再用保留的编辑内容覆写保存
+                    vaultEngine.rescan()
+                    val latest = vaultEngine.getNote(conflict.noteId)
+                    val bodyToSave = if (latest?.isReadOnlyTranscript == true) latest.body else conflict.pendingBody
+                    val isDraft = latest?.draft ?: (_uiState.value.activeNote?.draft == true)
+                    vaultEngine.updateNote(
+                        noteId = conflict.noteId,
+                        title = if (isDraft) "" else conflict.pendingTitle,
+                        body = bodyToSave,
+                        tags = if (isDraft) emptyList() else conflict.pendingTags,
+                        notebook = if (isDraft) null else conflict.pendingNotebook
+                    ).onSuccess { saved ->
+                        _uiState.update {
+                            it.copy(
+                                activeNote = saved,
+                                editorTitle = saved.title,
+                                editorBody = saved.body,
+                                editorTags = saved.tags,
+                                editorNotebook = saved.notebook,
+                                isDirty = false,
+                                saveState = SaveState.Saved,
+                                conflictState = null
+                            )
+                        }
+                        emitMessage("已覆盖保存当前内容")
+                    }.onFailure { err ->
+                        _uiState.update { it.copy(saveState = SaveState.Error(err.message ?: "覆盖保存失败")) }
+                        emitMessage(err.message ?: "覆盖保存失败")
+                    }
+                } catch (ce: CancellationException) {
+                    _uiState.update { s ->
+                        if (s.saveState == SaveState.Saving) s.copy(saveState = SaveState.Idle) else s
+                    }
+                    throw ce
                 }
-                emitMessage("已覆盖保存当前内容")
-            }.onFailure { err ->
-                _uiState.update { it.copy(saveState = SaveState.Error(err.message ?: "覆盖保存失败")) }
-                emitMessage(err.message ?: "覆盖保存失败")
             }
         }
     }
@@ -752,29 +791,54 @@ class NotesViewModel(
             }
 
             clearFrozenOrder()
-            vaultEngine.promoteDraftToNote(
-                noteId = active.id,
-                title = trimmedTitle,
-                tags = tags.filter { it.isNotBlank() && !it.contains("#") },
-                notebook = notebook?.trim()?.ifEmpty { null }
-            ).onSuccess { promoted ->
-                _uiState.update {
-                    it.copy(
-                        activeNote = promoted,
-                        selectedNoteId = promoted.id,
-                        editorTitle = promoted.title,
-                        editorBody = promoted.body,
-                        editorTags = promoted.tags,
-                        editorNotebook = promoted.notebook,
-                        isDirty = false,
-                        saveState = SaveState.Saved,
-                        formalExpanded = true
-                    )
+            saveMutex.withLock {
+                val currentActive = _uiState.value.activeNote ?: return@withLock
+                if (!currentActive.draft) return@withLock
+                val versionAtPromoteStart = editVersion
+                _uiState.update { it.copy(saveState = SaveState.Saving) }
+                try {
+                    vaultEngine.promoteDraftToNote(
+                        noteId = currentActive.id,
+                        title = trimmedTitle,
+                        tags = tags.filter { it.isNotBlank() && !it.contains("#") },
+                        notebook = notebook?.trim()?.ifEmpty { null }
+                    ).onSuccess { promoted ->
+                        _uiState.update {
+                            if (editVersion != versionAtPromoteStart) {
+                                it.copy(
+                                    activeNote = promoted,
+                                    selectedNoteId = promoted.id,
+                                    editorTitle = promoted.title,
+                                    editorTags = promoted.tags,
+                                    editorNotebook = promoted.notebook,
+                                    saveState = SaveState.Idle,
+                                    formalExpanded = true
+                                )
+                            } else {
+                                it.copy(
+                                    activeNote = promoted,
+                                    selectedNoteId = promoted.id,
+                                    editorTitle = promoted.title,
+                                    editorBody = promoted.body,
+                                    editorTags = promoted.tags,
+                                    editorNotebook = promoted.notebook,
+                                    isDirty = false,
+                                    saveState = SaveState.Saved,
+                                    formalExpanded = true
+                                )
+                            }
+                        }
+                        loadBacklinks(promoted.id)
+                        emitMessage("已转为正式笔记")
+                    }.onFailure { err ->
+                        handleSaveException(err, currentActive)
+                    }
+                } catch (ce: CancellationException) {
+                    _uiState.update { s ->
+                        if (s.saveState == SaveState.Saving) s.copy(saveState = SaveState.Idle) else s
+                    }
+                    throw ce
                 }
-                loadBacklinks(promoted.id)
-                emitMessage("已转为正式笔记")
-            }.onFailure { err ->
-                handleSaveException(err, active)
             }
         }
     }
@@ -935,6 +999,7 @@ class NotesViewModel(
             )
 
             freezeCurrentOrder()
+            editVersion++
             _uiState.update {
                 it.copy(
                     editorBody = updatedBody,
@@ -989,6 +1054,7 @@ class NotesViewModel(
                     val newCursor = safeCursor + link.length
 
                     freezeCurrentOrder()
+                    editVersion++
                     _uiState.update {
                         it.copy(
                             editorBody = updatedBody,
@@ -1197,6 +1263,9 @@ class NotesViewModel(
         wikiLinkJob?.cancel()
         backlinksJob?.cancel()
         highlightClearJob?.cancel()
+        _uiState.update { s ->
+            if (s.saveState == SaveState.Saving) s.copy(saveState = SaveState.Idle) else s
+        }
     }
 
     // ---------- 辅助方法 ----------
