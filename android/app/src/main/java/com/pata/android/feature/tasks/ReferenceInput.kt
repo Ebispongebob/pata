@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -177,7 +177,7 @@ fun ReferenceInputField(
                             ) {
                                 val isNote = candidate is LinkCandidate.NoteCandidate
                                 Icon(
-                                    imageVector = if (isNote) Icons.Outlined.Description else Icons.Outlined.InsertDriveFile,
+                                    imageVector = if (isNote) Icons.Outlined.Description else Icons.AutoMirrored.Outlined.InsertDriveFile,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                     tint = if (isNote) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant

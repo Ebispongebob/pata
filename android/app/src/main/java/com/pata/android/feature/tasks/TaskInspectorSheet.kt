@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -25,7 +27,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
@@ -78,6 +79,15 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
+
+internal object TaskInspectorLayout {
+    val headerBottomPadding = 4.dp
+    val contentTopPadding = 12.dp
+    val contentBottomPadding = 12.dp
+    val footerBottomPadding = 12.dp
+    val dirtyBarVerticalPadding = 8.dp
+    val dirtyBarActionSpacing = 12.dp
+}
 
 /**
  * 全局唯一的任务详情面板。Today / Tasks / Notes Backlinks / Search / Tags 均复用此入口。
@@ -314,11 +324,11 @@ private fun TaskInspectorContent(
         onError = onShowMessage
     )
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = Modifier.fillMaxWidth().imePadding()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp),
+                .padding(start = 20.dp, end = 8.dp, bottom = TaskInspectorLayout.headerBottomPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -375,7 +385,12 @@ private fun TaskInspectorContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                start = 20.dp,
+                top = TaskInspectorLayout.contentTopPadding,
+                end = 20.dp,
+                bottom = TaskInspectorLayout.contentBottomPadding
+            ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item(key = "title-status") {
@@ -506,7 +521,12 @@ private fun TaskInspectorContent(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .padding(
+                    start = 16.dp,
+                    top = 8.dp,
+                    end = 16.dp,
+                    bottom = TaskInspectorLayout.footerBottomPadding
+                ),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             state.conflictError?.let { conflict ->
@@ -540,12 +560,14 @@ private fun TaskInspectorContent(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(horizontal = 12.dp, vertical = TaskInspectorLayout.dirtyBarVerticalPadding),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(TaskInspectorLayout.dirtyBarActionSpacing)
                     ) {
                         Text(
                             text = "有未保存修改",
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
                         )
                         Button(
@@ -733,7 +755,7 @@ private fun NotesAndAttachmentsSection(
                 Text("关联笔记")
             }
             TextButton(onClick = onImportAttachment) {
-                Icon(Icons.Outlined.InsertDriveFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("导入附件")
             }
@@ -758,7 +780,7 @@ private fun NotesAndAttachmentsSection(
             attachments.forEach { attachment ->
                 AssociationChip(
                     icon = {
-                        Icon(Icons.Outlined.InsertDriveFile, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Icon(Icons.AutoMirrored.Outlined.InsertDriveFile, contentDescription = null, modifier = Modifier.size(15.dp))
                     },
                     label = attachment.displayText,
                     invalid = false,

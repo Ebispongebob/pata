@@ -1,10 +1,12 @@
 package com.pata.android.feature.tasks
 
 import androidx.compose.foundation.text.ClickableText
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -39,6 +41,10 @@ private data class RenderedLinkedText(
     val annotated: AnnotatedString,
     val links: List<RenderedLink>
 )
+
+internal fun resolveInteractiveLinkedTextStyle(style: TextStyle, contentColor: Color): TextStyle {
+    return if (style.color == Color.Unspecified) style.copy(color = contentColor) else style
+}
 
 @Composable
 private fun rememberRenderedLinkedText(text: String): RenderedLinkedText {
@@ -123,10 +129,11 @@ fun InteractiveLinkedText(
 ) {
     if (text.isEmpty()) return
     val rendered = rememberRenderedLinkedText(text)
+    val resolvedStyle = resolveInteractiveLinkedTextStyle(style, LocalContentColor.current)
     ClickableText(
         text = rendered.annotated,
         modifier = modifier,
-        style = style,
+        style = resolvedStyle,
         onClick = { offset ->
             rendered.links.firstOrNull { offset >= it.start && offset < it.end }?.let { link ->
                 when (link.kind) {
