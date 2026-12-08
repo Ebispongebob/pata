@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 背景暖白 -->
+    <path
+        android:fillColor="#FAFAF8"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- 粉紫色底层卡片 -->
+    <path
+        android:fillColor="#C66BB5"
+        android:pathData="M24,38 L78,30 L84,78 L30,86 Z" />
+    <!-- 橙黄色中层卡片 -->
+    <path
+        android:fillColor="#F5A623"
+        android:pathData="M22,34 L76,34 L76,82 L22,82 Z" />
+    <!-- 白色翻折顶层卡片 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:strokeColor="#E2E4E0"
+        android:strokeWidth="1.5"
+        android:pathData="M26,28 L66,28 L76,38 L76,78 L26,78 Z" />
+    <!-- 翻折角 -->
+    <path
+        android:fillColor="#EAECE8"
+        android:pathData="M66,28 L66,38 L76,38 Z" />
+    <!-- 三道黄色光芒 -->
+    <path
+        android:strokeColor="#F7C948"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M78,24 L86,16 M84,32 L94,28 M70,18 L73,10" />
+</vector>
