@@ -261,6 +261,13 @@ private fun TagActivityCard(
     onOpenTaskInspector: (String) -> Unit,
     onOpenDay: (LocalDate) -> Unit
 ) {
+    val openItem = {
+        openTagTimelineItem(
+            item = item,
+            onOpenTaskInspector = onOpenTaskInspector,
+            onOpenDay = onOpenDay
+        )
+    }
     when (item) {
         is TimelineItem.TaskActivityItem -> TagEntityCard(
             icon = Icons.Outlined.History,
@@ -268,7 +275,7 @@ private fun TagActivityCard(
             subtitle = item.activity.body,
             tags = item.effectiveTags,
             time = item.at,
-            onClick = { onOpenTaskInspector(item.taskId) }
+            onClick = openItem
         )
         is TimelineItem.DayActivityItem -> TagEntityCard(
             icon = Icons.Outlined.History,
@@ -276,7 +283,7 @@ private fun TagActivityCard(
             subtitle = item.activity.body,
             tags = item.activity.tags,
             time = item.at,
-            onClick = { onOpenDay(item.date) }
+            onClick = openItem
         )
         is TimelineItem.TaskCreated -> TagEntityCard(
             icon = Icons.Outlined.History,
@@ -284,7 +291,7 @@ private fun TagActivityCard(
             subtitle = "创建了任务",
             tags = emptyList(),
             time = item.at,
-            onClick = { onOpenTaskInspector(item.taskId) }
+            onClick = openItem
         )
         is TimelineItem.TaskStatusChanged -> TagEntityCard(
             icon = Icons.Outlined.History,
@@ -292,8 +299,21 @@ private fun TagActivityCard(
             subtitle = "更新了任务状态",
             tags = emptyList(),
             time = item.at,
-            onClick = { onOpenTaskInspector(item.taskId) }
+            onClick = openItem
         )
+    }
+}
+
+internal fun openTagTimelineItem(
+    item: TimelineItem,
+    onOpenTaskInspector: (String) -> Unit,
+    onOpenDay: (LocalDate) -> Unit
+) {
+    when (item) {
+        is TimelineItem.TaskActivityItem -> onOpenTaskInspector(item.taskId)
+        is TimelineItem.DayActivityItem -> onOpenDay(item.date)
+        is TimelineItem.TaskCreated -> onOpenTaskInspector(item.taskId)
+        is TimelineItem.TaskStatusChanged -> onOpenTaskInspector(item.taskId)
     }
 }
 

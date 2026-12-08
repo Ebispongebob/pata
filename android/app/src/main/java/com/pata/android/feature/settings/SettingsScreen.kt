@@ -287,7 +287,7 @@ private fun AppearanceSection(
                 )
                 Text(
                     text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        "Material You · 品牌卡片保持 Pata 标识"
+                        "随系统强调色变化（品牌卡片保留 Pata 标识）"
                     } else {
                         "当前系统使用 Pata 青绿"
                     },
@@ -473,12 +473,6 @@ private fun AsrSection(
                     text = "${AsrConstants.PROVIDER_NAME} · ${AsrConstants.REGION_NAME}",
                     style = MaterialTheme.typography.bodyLarge
                 )
-                Text(
-                    text = AsrConstants.MODEL_NAME,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
             Surface(
                 color = if (state.asrApiKeyConfigured) {
@@ -500,6 +494,15 @@ private fun AsrSection(
                 )
             }
         }
+        Text(
+            text = AsrConstants.MODEL_NAME,
+            style = MaterialTheme.typography.labelMedium,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         val localValidationError = if (apiKeyInput.isBlank()) {
             null
